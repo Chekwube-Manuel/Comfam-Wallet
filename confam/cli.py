@@ -1,7 +1,6 @@
 """Confam Wallet - Production-grade non-custodial multi-chain CLI wallet."""
 
 import argparse
-import getpass
 import json
 import os
 import sys
@@ -19,13 +18,15 @@ from confam.erc20 import (
 )
 from confam.errors import ConfamError, KeystoreError, ValidationError
 from confam.keystore import (
+    confirm_action,
     create_wallet,
     export_private_key,
     import_private_key,
+    prompt_secret,
     resolve_password,
     unlock_keystore,
 )
-from confam.rpc import RpcClient
+from confam.rpc import DEFAULT_RPC_URL, RpcClient
 from confam.solana.cli import register_solana_subparser
 from confam.tx import (
     build_transaction,
@@ -92,9 +93,9 @@ def cmd_import_key(args) -> int:
     keyfile = _resolve_eth_keyfile(args, for_creation=True)
     private_key = args.private_key
     if not private_key:
-        private_key = getpass.getpass("Enter private key hex: ")
-        if not private_key:
-            raise ValidationError("empty private key")
+        private_key = prompt_secret(
+            "Enter private key hex: ", empty_error="empty private key"
+        )
 
     password = resolve_password(args, prompt="Choose a keystore password: ", confirm=True)
     account, _ = import_private_key(private_key, keyfile, password, force=args.force)
@@ -105,11 +106,12 @@ def cmd_import_key(args) -> int:
 
 def cmd_export_key(args) -> int:
     keyfile = _resolve_eth_keyfile(args)
-    if not args.yes:
-        confirm = input(f"WARNING: Exporting key from {keyfile} exposes all funds. Continue? [y/N]: ").strip().lower()
-        if confirm not in ("y", "yes"):
-            print("Export cancelled.")
-            return 1
+    if not confirm_action(
+        f"WARNING: Exporting key from {keyfile} exposes all funds. Continue?",
+        assume_yes=args.yes,
+    ):
+        print("Export cancelled.")
+        return 1
 
     password = resolve_password(args)
     priv_key = export_private_key(keyfile, password)
@@ -154,7 +156,7 @@ def cmd_chain_info(args) -> int:
     print(f"rpc:          {rpc.endpoint_url}")
     print(f"chainId:      {chain_id}")
     print(f"blockNumber:  {block}")
-    print(f"gasPrice:     {format_wei(gas_price)} ETH ({gas_price} wei)")
+    print(f"gasPrice:     {gas_price} wei ({gas_price / 10**9:.2f} Gwei)")
     if base_fee is not None:
         bf = int(base_fee, 16) if isinstance(base_fee, str) else base_fee
         print(f"baseFeePerGas:{bf} wei")
@@ -393,7 +395,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument(
             "--rpc-url",
             "-r",
-            help="Ethereum JSON-RPC endpoint URL (defaults to CONFAM_RPC_URL or http://127.0.0.1:8545)",
+            help=f"Ethereum JSON-RPC endpoint URL (defaults to CONFAM_RPC_URL or {DEFAULT_RPC_URL})",
         )
 
     # create
@@ -458,14 +460,14 @@ def build_parser() -> argparse.ArgumentParser:
     # sign-message
     p = sub.add_parser("sign-message", help="sign a message locally (EIP-191 personal_sign)")
     add_common_key(p)
-    p.add_argument("--message", required=True)
+    p.add_argument("--message", "-m", required=True)
     p.set_defaults(func=cmd_sign_message)
 
     # verify-message
     p = sub.add_parser("verify-message", help="recover the signer of a message and compare it to an address")
     p.add_argument("--address", required=True)
     p.add_argument("--signature", required=True)
-    p.add_argument("--message", required=True)
+    p.add_argument("--message", "-m", required=True)
     p.set_defaults(func=cmd_verify_message)
 
     # send-tx

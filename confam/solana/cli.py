@@ -1,14 +1,12 @@
 """Solana CLI subcommands for Confam Wallet."""
 
 import argparse
-import getpass
 import json
 import os
-import sys
 from typing import Optional
 
 from confam.errors import ConfamError, KeystoreError, ValidationError
-from confam.keystore import resolve_password
+from confam.keystore import confirm_action, prompt_secret, resolve_password
 from confam.solana.base58 import b58decode, b58encode
 from confam.solana.keypair import SolanaKeypair
 from confam.solana.keystore import (
@@ -73,9 +71,10 @@ def cmd_solana_import(args) -> int:
     keyfile = _resolve_solana_keyfile(args, for_creation=True)
     key_input = args.private_key
     if not key_input:
-        key_input = getpass.getpass("Enter Solana private key (Base58 or [1,2,...] JSON): ")
-        if not key_input:
-            raise ValidationError("Empty private key")
+        key_input = prompt_secret(
+            "Enter Solana private key (Base58 or [1,2,...] JSON): ",
+            empty_error="Empty private key",
+        )
 
     password = resolve_password(args, prompt="Choose a keystore password: ", confirm=True)
     keypair, _ = import_solana_key(key_input, keyfile, password, force=args.force)
@@ -86,11 +85,12 @@ def cmd_solana_import(args) -> int:
 
 def cmd_solana_export(args) -> int:
     keyfile = _resolve_solana_keyfile(args)
-    if not args.yes:
-        confirm = input(f"WARNING: Exporting key from {keyfile} exposes all funds. Continue? [y/N]: ").strip().lower()
-        if confirm not in ("y", "yes"):
-            print("Export cancelled.")
-            return 1
+    if not confirm_action(
+        f"WARNING: Exporting key from {keyfile} exposes all funds. Continue?",
+        assume_yes=args.yes,
+    ):
+        print("Export cancelled.")
+        return 1
 
     password = resolve_password(args)
     keypair = unlock_solana_keystore(keyfile, password)

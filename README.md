@@ -68,7 +68,7 @@ pip install -e .
 Verify installation:
 ```bash
 confam --version
-# Output: confam 1.2.0
+# Output: confam 1.2.1
 ```
 
 ---
@@ -79,7 +79,7 @@ confam --version
 | :--- | :--- | :--- |
 | `CONFAM_SOLANA_KEYFILE` | `~/.confam/solana.json` | Default Solana keystore path |
 | `CONFAM_KEYFILE` | `~/.confam/ethereum.json` | Default Ethereum keystore path |
-| `CONFAM_RPC_URL` | `http://127.0.0.1:8545` | Ethereum / EVM JSON-RPC endpoint |
+| `CONFAM_RPC_URL` | `https://ethereum-rpc.publicnode.com` | Ethereum / EVM JSON-RPC endpoint (defaults to a public mainnet RPC; point it at your own node or chain as needed) |
 | `CONFAM_SOLANA_RPC_URL` | `https://api.mainnet-beta.solana.com` | Solana JSON-RPC endpoint |
 | `CONFAM_PASSWORD` | *(None)* | Keystore decryption password (avoids prompts) |
 
@@ -264,6 +264,12 @@ confam broadcast-tx --raw-tx $(cat raw_tx.hex) --wait
 ```
 
 ---
+
+## Troubleshooting
+
+- **Ethereum network commands error "Cannot reach RPC endpoint"** — the default RPC is now a public mainnet endpoint; if you overrode `CONFAM_RPC_URL` (e.g. to `http://127.0.0.1:8545`), make sure that node is actually running, or pass `--rpc-url` (e.g. `https://ethereum-sepolia-rpc.publicnode.com` for Sepolia).
+- **CLI hangs at `Keystore password:` in scripts/CI** — there is no interactive terminal. Provide the password with `--password-stdin`, `--password`, or the `CONFAM_PASSWORD` environment variable. As of 1.2.1 the CLI exits with a clear error instead of hanging.
+- **`error: the following arguments are required: --message`** — `--message`/`-m` are both accepted everywhere now (1.2.1).
 
 ## Testing
 

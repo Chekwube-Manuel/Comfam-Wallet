@@ -8,7 +8,10 @@ from typing import Any, Dict, List, Optional, Union
 
 from confam.errors import RpcError
 
-DEFAULT_RPC_URL = "http://127.0.0.1:8545"
+# Public, keyless Ethereum mainnet RPC so network commands work out of the box.
+# Override with CONFAM_RPC_URL or --rpc-url (e.g. for a local anvil/geth node or
+# a specific chain).
+DEFAULT_RPC_URL = "https://ethereum-rpc.publicnode.com"
 
 
 class RpcClient:

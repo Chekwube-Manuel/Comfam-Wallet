@@ -154,6 +154,51 @@ def export_private_key(keyfile: str, password: str) -> str:
     return raw_hex if raw_hex.startswith("0x") else "0x" + raw_hex
 
 
+def _require_interactive(prompt_hint: str) -> None:
+    """Fail fast when no password source is available and stdin is not a TTY.
+
+    Without this check, getpass blocks forever in CI, cron jobs, and piped
+    shells, which users experienced as the CLI hanging.
+    """
+    if sys.stdin.isatty():
+        return
+    raise ValidationError(
+        "no password provided and stdin is not interactive. "
+        f"{prompt_hint} Or pipe one in with --password-stdin, e.g. "
+        "printf 'secret\\n' | confam address --password-stdin"
+    )
+
+
+def _prompt_secret(prompt: str) -> str:
+    """Prompt for a secret, failing cleanly when there is no terminal."""
+    _require_interactive("Pass --password or set CONFAM_PASSWORD.")
+    value = getpass.getpass(prompt)
+    if not value:
+        raise ValidationError("empty password")
+    return value
+
+
+def prompt_secret(prompt: str, empty_error: str = "empty input") -> str:
+    """Prompt for a secret value (e.g. a raw private key) with non-TTY safety."""
+    _require_interactive("Pass the value as a flag instead (e.g. --private-key).")
+    value = getpass.getpass(prompt)
+    if not value:
+        raise ValidationError(empty_error)
+    return value
+
+
+def confirm_action(question: str, assume_yes: bool = False) -> bool:
+    """Ask a yes/no confirmation; in non-interactive shells require assume_yes."""
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        raise ValidationError(
+            f"{question} Re-run with --yes to confirm non-interactively."
+        )
+    answer = input(f"{question} [y/N]: ").strip().lower()
+    return answer in ("y", "yes")
+
+
 def resolve_password(
     args,
     prompt: str = "Keystore password: ",
@@ -173,12 +218,10 @@ def resolve_password(
     if env_pwd:
         return env_pwd
 
-    pwd = getpass.getpass(prompt)
-    if not pwd:
-        raise ValidationError("empty password")
+    pwd = _prompt_secret(prompt)
 
     if confirm:
-        pwd2 = getpass.getpass("Confirm password: ")
+        pwd2 = _prompt_secret("Confirm password: ")
         if pwd != pwd2:
             raise ValidationError("passwords do not match")
 
